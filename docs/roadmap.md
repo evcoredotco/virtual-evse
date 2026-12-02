@@ -7,7 +7,7 @@ small pull requests. Work in Octane is marked "(Octane)".
 
 ## Phase 0: Design (this pull request)
 
-- README, design, roadmap, upstream facts, ADRs 0001 to 0012, agent rules.
+- README, design, roadmap, upstream facts, ADRs 0001 to 0013, agent rules.
 
 Done when: the pull request is merged.
 
@@ -39,18 +39,24 @@ and 2.1, from our own image, and the steps are written in `docs/spike.md`.
 Done when: `make test` and `make lint` pass, and `render` produces configs
 that start EVerest for one AC EVSE with 1.6, 2.0.1 and 2.1.
 
-## Phase 3: Station API, first version
+## Phase 3: Station API and CLI
 
 - `station` package: `Start`, `Stop`, `PlugIn`, `Unplug`, `PresentToken`,
   `SetDemand`, `Pause`, `Resume`, `Events`.
 - `carsim` package: the only place that knows car command strings
   ([ADR 0006](adr/0006-hardware-simulation.md)).
-- `vevse` service that serves the station API over gRPC, with the `.proto`
-  file as the contract ([ADR 0008](adr/0008-octane-integration.md)).
-- `vevse` CLI for manual runs.
+- `vevse serve` with the gRPC API; the `.proto` file is the contract
+  ([ADR 0008](adr/0008-octane-integration.md)).
+- `vevse` CLI (cobra) as a gRPC client, with `--server`, `--output json`,
+  stable exit codes and `vevse run <file>`
+  ([ADR 0013](adr/0013-user-surfaces.md)).
+- The virtual-evse image with EVerest, the broker and `vevse`, and the
+  `process` and `docker` runtime backends ([ADR 0004](adr/0004-everest-image.md),
+  [ADR 0005](adr/0005-runtime.md)).
 
-Done when: a Go integration test runs plug in, token, charge, unplug against a
-reference CSMS for 1.6, 2.0.1 and 2.1, through the gRPC API.
+Done when: plug in, token, charge, unplug run against a reference CSMS for
+1.6, 2.0.1 and 2.1, from a native CLI to a server in the container, and from
+the CLI inside the container.
 
 ## Phase 4: OCPP recorder
 
@@ -62,7 +68,21 @@ reference CSMS for 1.6, 2.0.1 and 2.1, through the gRPC API.
 Done when: the phase 3 test asserts on the recorded frames, and a test drops
 one frame and sees the station retry.
 
-## Phase 5: Octane behaviour tier (Octane)
+## Phase 5: TUI, web page and GitHub Action
+
+- `vevse tui` with Bubble Tea, Bubbles and Lip Gloss: stations, EVSE states,
+  live OCPP frames, keys for physical events.
+- `vevse serve --http`: a very basic server-side HTML page with the same view
+  and buttons.
+- GitHub Action in `action/` that starts a station from the image and runs a
+  command file.
+- Release with goreleaser: binaries for Linux and macOS, the image, the
+  Action.
+
+Done when: the same session can be driven from the CLI, the TUI, the web page
+and a GitHub Actions workflow, and the first release is published.
+
+## Phase 6: Octane behaviour tier (Octane)
 
 - Octane ADR for the behaviour tier and the station backend switch
   (`Station-Mode: virtual-evse`).
@@ -78,7 +98,7 @@ one frame and sees the station retry.
 
 Done when: Octane runs the first behaviour stories against CitrineOS in CI.
 
-## Phase 6: Faults and lifecycle
+## Phase 7: Faults and lifecycle
 
 - `RaiseFault` and `ClearFault` through `generic_error_raiser_API`.
 - `Reboot`, `NetworkDown`, `NetworkUp`.
@@ -88,7 +108,7 @@ Done when: Octane has behaviour stories for a fault during charging, a reboot
 during a transaction, offline charging with queued messages, and each
 security profile.
 
-## Phase 7: Follow upstream automatically
+## Phase 8: Follow upstream automatically
 
 - Weekly workflow that bumps `EVEREST_VERSION`, builds the image and runs the
   suite ([ADR 0012](adr/0012-following-upstream.md)).
@@ -96,7 +116,7 @@ security profile.
 
 Done when: a bump pull request is opened and tested without manual steps.
 
-## Phase 8: Own hardware layer (only if needed)
+## Phase 9: Own hardware layer (only if needed)
 
 - Implement `evse_board_support_API`, `ev_board_support_API` and
   `powermeter_API` in Go, for scenarios the upstream simulators cannot
@@ -104,7 +124,7 @@ Done when: a bump pull request is opened and tested without manual steps.
 
 Done when: the station API works the same on both hardware layers.
 
-## Phase 9: More of the protocol
+## Phase 10: More of the protocol
 
 - Behaviour stories for OCPP 2.0.1 and 2.1, when Octane has keywords for
   them ([ADR 0011](adr/0011-ocpp-version-order.md)).

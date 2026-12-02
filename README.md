@@ -21,6 +21,21 @@ retries, reconnects or reacts to faults. virtual-evse closes that gap:
 - A test describes physical events ("the EV plugs in", "the driver presents
   card X"). EVerest decides which OCPP messages to send.
 
+## How to use it
+
+One binary, `vevse`, with several surfaces
+([ADR 0013](docs/adr/0013-user-surfaces.md)):
+
+- **CLI** (the main one): `vevse evse plug-in --evse 1`, scripts with
+  `vevse run`.
+- **TUI** for interactive work in a terminal, built with the
+  [Charm](https://github.com/charmbracelet) libraries.
+- **Native or Docker**: the binary on the host, or the
+  `ghcr.io/evcoredotco/virtual-evse` image with EVerest inside.
+- **GitHub Action** to start a station in CI.
+- **A very basic web page** with the station state and buttons.
+- **gRPC API** for Octane and other programs.
+
 ## Where it fits
 
 ```text

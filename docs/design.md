@@ -52,16 +52,19 @@ Upstream ships SIL configurations in `config/`, for example
 ## Parts
 
 ```text
-+------------------------------- virtual-evse ------------------------------+
-|                                                                           |
-|  Station profile --> Config renderer --> EVerest config files             |
-|                                                                           |
-|  Station API (Go) --> Scenario driver (MQTT) --> EVerest MQTT broker      |
-|                                                                           |
-|  Runtime (Docker) --> container group per station: broker + manager       |
-|                                                                           |
-|  OCPP recorder: WebSocket proxy between station and CSMS --> frame stream |
-+---------------------------------------------------------------------------+
++----------------------------- vevse (one binary) ---------------------------+
+|                                                                            |
+|  Surfaces:  CLI  |  TUI  |  web page  |  gRPC API                          |
+|                         |                                                  |
+|                         v                                                  |
+|  Station API --> Scenario driver (MQTT) --> EVerest MQTT broker            |
+|      |                                                                     |
+|      +--> Station profile --> Config renderer --> EVerest config files     |
+|      |                                                                     |
+|      +--> Runtime: process backend | docker backend                        |
+|      |                                                                     |
+|      +--> OCPP recorder: WebSocket proxy station <-> CSMS --> frame stream |
++----------------------------------------------------------------------------+
 ```
 
 1. **Station profile.** A YAML file in our format: OCPP version, station
@@ -72,19 +75,45 @@ Upstream ships SIL configurations in `config/`, for example
    1.6 JSON file (`ChargePointConfigPath`) or the device model component
    files (`DeviceModelConfigPath`), which serve 1.6 and 2.x. Templates start
    from the upstream SIL files of the pinned EVerest release.
-3. **Runtime.** Starts, stops and restarts one container group per station
-   through the Docker API. It can also cut and restore the station network.
+3. **Runtime.** Starts, stops and restarts stations. The `process` backend
+   runs EVerest and the broker as child processes (Linux, and inside our
+   image). The `docker` backend runs one container per station from our
+   image ([ADR 0005](adr/0005-runtime.md)).
 4. **Scenario driver.** Publishes physical events on MQTT and waits for EVerest
    events.
 5. **OCPP recorder.** A WebSocket proxy between EVerest and the CSMS. It
    records every frame with a time stamp and the direction. It can also delay
    or drop frames. It sits outside EVerest, so it works the same for every
    OCPP version ([ADR 0007](adr/0007-ocpp-recorder.md)).
-6. **Station API.** A Go package, served over gRPC by the `vevse` service.
-   Octane calls it through its own client, because the AGPL licence keeps
-   Octane from importing our packages
-   ([ADR 0001](adr/0001-licence.md)). The `vevse` CLI uses the same API for
-   manual runs.
+6. **Station API.** The Go package that every surface calls. The surfaces
+   never talk to EVerest or Docker directly.
+7. **Surfaces.** The CLI, the TUI, the web page and the gRPC API
+   ([ADR 0013](adr/0013-user-surfaces.md)). Octane uses the gRPC API through
+   its own client, because the AGPL licence keeps Octane from importing our
+   packages ([ADR 0001](adr/0001-licence.md)).
+
+## How people use it
+
+| Way | Example |
+| --- | --- |
+| CLI, native | `vevse station start --profile cp01.yaml`, then `vevse evse plug-in --evse 1` |
+| CLI, script | `vevse run session.txt` (one command per line) |
+| TUI | `vevse tui`: stations, EVSE states and live OCPP frames, with keys for plug in, token, unplug, fault |
+| Web page | `vevse serve --http 127.0.0.1:8080`: the same view and buttons in a browser, plain HTML |
+| Docker | `docker run --rm -it ghcr.io/evcoredotco/virtual-evse vevse tui` |
+| GitHub Action | `uses: evcoredotco/virtual-evse@v1` with `csms-url`, `ocpp-version` and `script` |
+| Octane | A behaviour-tier story; Octane calls `vevse serve --grpc` |
+
+A long-running `vevse serve` or `vevse tui` owns the stations. Every single
+CLI command is a client of that server over the gRPC API, found with
+`--server` or `VEVSE_SERVER`. The CLI and the server can each run natively or
+in a container, for example:
+
+```text
+docker run -d -p 50051:50051 ghcr.io/evcoredotco/virtual-evse vevse serve
+vevse --server 127.0.0.1:50051 station start --profile cp01.yaml   # native CLI
+docker exec <container> vevse evse plug-in --evse 1                # CLI in the container
+```
 
 ## Station API (first draft)
 
@@ -92,9 +121,9 @@ The API speaks in physical terms. It never sends an OCPP message itself.
 
 | Call | Physical meaning | EVerest interface (first version) |
 | --- | --- | --- |
-| `Start`, `Stop` | Power the station on or off | Docker |
-| `Reboot` | Hard power cycle | Docker |
-| `NetworkDown`, `NetworkUp` | Cut or restore the uplink | Docker network, recorder |
+| `Start`, `Stop` | Power the station on or off | Runtime |
+| `Reboot` | Hard power cycle | Runtime |
+| `NetworkDown`, `NetworkUp` | Cut or restore the uplink | Docker network or recorder |
 | `PlugIn(evse)` | Car connects the cable | `EvManager` command list |
 | `Unplug(evse)` | Car disconnects | `EvManager` command list |
 | `PresentToken(evse, idToken)` | Driver shows an RFID card | `auth_token_provider_API` |
