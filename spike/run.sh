@@ -95,6 +95,16 @@ else
 	step "Start CitrineOS" FAIL "see citrineos.log"
 fi
 
+# Register the station, its EVSEs and connectors in CitrineOS before it
+# connects (see provision.sql).
+if "${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine <"$HERE/provision.sql" >"$OUT/provision.txt" 2>&1 &&
+	[ "$(sql "SELECT count(*) FROM \"Connectors\" WHERE \"stationId\" = 'cp001'")" -ge 2 ] 2>/dev/null; then
+	step "Register station in CitrineOS" pass "cp001, 2 EVSEs, 2 connectors"
+else
+	step "Register station in CitrineOS" FAIL "see provision.txt"
+fi
+cat "$OUT/provision.txt"
+
 # 2. EVerest
 if OCPP_VERSION="$VERSION" "${EVEREST_COMPOSE[@]}" up -d --build; then
 	step "Start EVerest" pass "manager, mqtt-server, nodered"
