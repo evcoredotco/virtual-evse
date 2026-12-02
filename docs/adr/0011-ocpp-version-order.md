@@ -1,4 +1,4 @@
-# ADR 0011: Order of OCPP versions
+# ADR 0011: OCPP 1.6, 2.0.1 and 2.1 from the start
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
@@ -8,16 +8,19 @@
 OCPPmulti supports OCPP 1.6, 2.0.1 and 2.1. Its `Mode` setting takes
 `Only1.6`, `Only2`, `Prefer1.6` or `Prefer2`. For 2.x, the device model
 setting `InternalCtrlr.SupportedOcppVersions` chooses between 2.0.1 and 2.1.
-Octane has OCPP 1.6 keywords today. evcore-ocpp will support all three.
+evcore-ocpp will support all three versions.
 
 ## Decision
 
-Support 1.6 and 2.0.1 from the first release, as both are configuration only.
-Add 2.1 after the first Octane behaviour stories pass.
+Support OCPP 1.6, 2.0.1 and 2.1 from phase 1. Each station profile names one
+version.
 
 ## Consequences
 
-- The renderer needs both config formats from the start: `ocpp-config.json`
-  for 1.6 and the device model files for 2.x.
-- The first behaviour stories in Octane are for 1.6, because Octane has 1.6
-  keywords today.
+- The renderer handles the 1.6 settings and the device model for 2.x from the
+  start.
+- The phase 1 spike runs all three versions against CitrineOS. If the pinned
+  CitrineOS release does not accept 2.1, the spike records that and uses
+  another 2.1 CSMS for that version.
+- Octane has OCPP 1.6 keywords today, so the first behaviour stories are for
+  1.6. Stories for 2.0.1 and 2.1 follow when Octane has keywords for them.
