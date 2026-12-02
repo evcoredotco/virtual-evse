@@ -21,7 +21,9 @@ VERSION="${1:?ocpp version}"
 CSMS_DIR="$(cd "${2:?citrineos-server dir}" && pwd)"
 OUT="$(mkdir -p "${3:?out dir}" && cd "$3" && pwd)"
 EVEREST_IMAGE_TAG="${EVEREST_IMAGE_TAG:-2025.6.1-dt-esdp}"
-TOKEN="${TOKEN:-AABBCC}"
+# A 4-byte ISO 14443 UID as 8 hex digits. OCPP 2.x IdTokenEnumType ISO14443
+# is a 4 or 7 byte UID, and CitrineOS rejects other lengths for 2.x.
+TOKEN="${TOKEN:-AABBCCDD}"
 SERVER="$CSMS_DIR/citrineos-core/Server"
 SUMMARY="$OUT/summary.md"
 
@@ -140,11 +142,17 @@ mqtt 'everest_api/dummy_token_provider/cmd/provide' \
 	step "Present token" FAIL "mosquitto_pub failed"
 
 if [ "$VERSION" = "1.6" ]; then
-	START_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='StartTransaction'"
+	START_Q="SELECT count(*) FROM \"OCPPMessages\" q JOIN \"OCPPMessages\" r
+  ON r.\"correlationId\" = q.\"correlationId\" AND r.origin = 'csms'
+  WHERE q.origin = 'cs' AND q.protocol = '$PROTOCOL' AND q.action = 'StartTransaction'
+  AND r.message->>0 = '3' AND r.message->2->'idTagInfo'->>'status' = 'Accepted'"
 	END_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='StopTransaction'"
 	METER_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='MeterValues'"
 else
-	START_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='TransactionEvent' AND message::text LIKE '%Started%'"
+	START_Q="SELECT count(*) FROM \"OCPPMessages\" q JOIN \"OCPPMessages\" r
+  ON r.\"correlationId\" = q.\"correlationId\" AND r.origin = 'csms'
+  WHERE q.origin = 'cs' AND q.protocol = '$PROTOCOL' AND q.action = 'TransactionEvent'
+  AND q.message->3->>'eventType' = 'Started' AND r.message->>0 = '3'"
 	END_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='TransactionEvent' AND message::text LIKE '%Ended%'"
 	METER_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND message::text LIKE '%sampledValue%'"
 fi
@@ -158,9 +166,9 @@ else
 	step "Authorize" FAIL "no accepted Authorize within 60 s"
 fi
 if wait_sql "$START_Q" 120; then
-	step "Transaction start" pass "received by CitrineOS"
+	step "Transaction start" pass "accepted by CitrineOS"
 else
-	step "Transaction start" FAIL "not received by CitrineOS within 120 s"
+	step "Transaction start" FAIL "not accepted by CitrineOS within 120 s"
 fi
 if wait_sql "$END_Q" 120; then
 	step "Transaction end" pass "received by CitrineOS after unplug"
@@ -187,6 +195,9 @@ grep -A1 'spike:' "$OUT/manager.log" || true
 	"SELECT id, timestamp, origin, protocol, action, \"correlationId\", message::text FROM \"OCPPMessages\" ORDER BY id" \
 	>"$OUT/ocpp-messages.txt" 2>&1 || true
 # Also print them in the job log, which is readable without the artifact.
+echo "::group::CitrineOS log: BootNotification and errors"
+grep -iE 'bootnotification|error' "$OUT/citrineos.log" | cut -c1-400 | head -100
+echo "::endgroup::"
 echo "::group::OCPP messages stored by CitrineOS"
 cat "$OUT/ocpp-messages.txt"
 echo "::endgroup::"
