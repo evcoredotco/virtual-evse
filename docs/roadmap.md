@@ -1,0 +1,103 @@
+# Roadmap
+
+Last reviewed: 2026-12-02.
+
+Each phase ends with a check that anyone can repeat. Each phase is one or more
+small pull requests. Work in Octane is marked "(Octane)".
+
+## Phase 0: Design (this pull request)
+
+- README, design, roadmap, upstream facts, ADRs 0001 to 0012, agent rules.
+
+Done when: the pull request is merged.
+
+## Phase 1: Spike on upstream EVerest
+
+- Run the everest-demo image and `config-sil-ocpp-multi.yaml` with
+  `Mode: Only1.6` and `Mode: Only2` against a local CSMS: CitrineOS from
+  Octane's `test/reference`, or SteVe.
+- Drive one charging session by hand over MQTT: plug in, present a token,
+  charge, unplug.
+- Confirm or correct every row in docs/upstream.md.
+- Build our own EVerest image from the `2026.10.0` tag and pin it in
+  `EVEREST_VERSION` ([ADR 0004](adr/0004-everest-image.md)).
+
+Done when: the station boots and completes one session with OCPP 1.6 and with
+2.0.1, from our own image, and the steps are written in `docs/spike.md`.
+
+## Phase 2: Go module skeleton
+
+- `go.mod` (`github.com/evcoredotco/virtual-evse`), Makefile, golangci config,
+  markdownlint, CI, Weekly and Security workflows, the same as the sibling
+  repositories.
+- Packages: `profile` (station profile), `render` (EVerest config),
+  `runtime` (Docker), `mqtt`.
+
+Done when: `make test` and `make lint` pass, and `render` produces configs
+that start EVerest for one AC EVSE with 1.6 and 2.0.1.
+
+## Phase 3: Station API, first version
+
+- `station` package: `Start`, `Stop`, `PlugIn`, `Unplug`, `PresentToken`,
+  `SetDemand`, `Pause`, `Resume`, `Events`.
+- `carsim` package: the only place that knows car command strings
+  ([ADR 0006](adr/0006-hardware-simulation.md)).
+- `vevse` CLI for manual runs.
+
+Done when: a Go integration test runs plug in, token, charge, unplug against a
+reference CSMS for 1.6 and 2.0.1.
+
+## Phase 4: OCPP recorder
+
+- WebSocket proxy with a frame stream, time stamps and direction
+  ([ADR 0007](adr/0007-ocpp-recorder.md)).
+- Frame delay and drop on request.
+- `Frames()` in the station API.
+
+Done when: the phase 3 test asserts on the recorded frames, and a test drops
+one frame and sees the station retry.
+
+## Phase 5: Octane behaviour tier (Octane)
+
+- Octane ADR for the behaviour tier and the station backend switch
+  (`Station-Mode: virtual-evse`).
+- Behaviour keywords (plug in, present a token, unplug, fault) and observation
+  keywords (`station "CP01" sends StartTransaction within 30 seconds`).
+- Separate tier in the report ([ADR 0009](adr/0009-behaviour-tier-reporting.md)).
+- Cache key includes the EVerest version and image digest.
+- First behaviour stories for OCPP 1.6: boot, plug-in-first and
+  identification-first transactions, remote start and stop.
+
+Done when: Octane runs the first behaviour stories against CitrineOS in CI.
+
+## Phase 6: Faults and lifecycle
+
+- `RaiseFault` and `ClearFault` through `generic_error_raiser_API`.
+- `Reboot`, `NetworkDown`, `NetworkUp`.
+- Security profiles 1, 2 and 3, with the recorder ending TLS.
+
+Done when: Octane has behaviour stories for a fault during charging, a reboot
+during a transaction, offline charging with queued messages, and each
+security profile.
+
+## Phase 7: Follow upstream automatically
+
+- Weekly workflow that bumps `EVEREST_VERSION`, builds the image and runs the
+  suite ([ADR 0012](adr/0012-following-upstream.md)).
+- Compatibility table in the README.
+
+Done when: a bump pull request is opened and tested without manual steps.
+
+## Phase 8: Own hardware layer (only if needed)
+
+- Implement `evse_board_support_API`, `ev_board_support_API` and
+  `powermeter_API` in Go, for scenarios the upstream simulators cannot
+  express (exact control pilot states, meter drift, relay faults).
+
+Done when: the station API works the same on both hardware layers.
+
+## Phase 9: More of the protocol
+
+- OCPP 2.1 ([ADR 0011](adr/0011-ocpp-version-order.md)).
+- DC charging, ISO 15118 and Plug and Charge.
+- Behaviour stories for evcore-ocpp as soon as it accepts connections.
