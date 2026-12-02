@@ -7,8 +7,9 @@ session. See [docs/roadmap.md](../docs/roadmap.md), phase 1.
 ## Run it locally
 
 Needs Docker (Docker Desktop on macOS), git and bash. The EVerest images are
-`linux/amd64`. On Apple silicon, turn on "Use Rosetta for x86/amd64
-emulation" in Docker Desktop. The first run downloads and builds several GB.
+`linux/amd64` (everest-demo publishes no other). On Apple silicon, turn on
+"Use Rosetta for x86/amd64 emulation" in Docker Desktop. Our own image will
+also be `linux/arm64` ([ADR 0004](../docs/adr/0004-everest-image.md)). The first run downloads and builds several GB.
 
 ```sh
 git clone https://github.com/evcoredotco/virtual-evse
