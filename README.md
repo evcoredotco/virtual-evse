@@ -33,7 +33,8 @@ One binary, `vevse`, with several surfaces
 - **Native or Docker**: the binary on the host, or the
   `ghcr.io/evcoredotco/virtual-evse` image with EVerest inside.
 - **GitHub Action** to start a station in CI.
-- **A very basic web page** with the station state and buttons.
+- **A very basic web page** with the station state and buttons, built with
+  templ, htmx and Alpine.js.
 - **gRPC API** for Octane and other programs.
 
 ## Where it fits

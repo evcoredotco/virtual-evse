@@ -18,7 +18,7 @@ feature added once works everywhere.
 | --- | --- | --- | --- |
 | CLI (first and most important) | `vevse <noun> <verb>`, for example `vevse evse plug-in --evse 1` | [cobra](https://github.com/spf13/cobra), the same as Octane | Scripts, CI, one command at a time |
 | TUI | `vevse tui` | [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles), [Lip Gloss](https://github.com/charmbracelet/lipgloss) | Interactive use in a terminal |
-| Web page | `vevse serve --http :8080` | Go standard library only (`net/http`, `html/template`) | A very basic page: station state, buttons for physical events, recent OCPP frames |
+| Web page | `vevse serve --http :8080` | [templ](https://templ.guide), [htmx](https://htmx.org), [Alpine.js](https://alpinejs.dev) | A very basic page: station state, buttons for physical events, recent OCPP frames |
 | gRPC API | `vevse serve --grpc :50051` | gRPC | Octane and other programs ([ADR 0008](0008-octane-integration.md)) |
 
 Rules for the CLI:
@@ -31,7 +31,16 @@ Rules for the CLI:
 
 Rules for the web page:
 
-- Server-side HTML. No JavaScript framework and no build step.
+- Server-side HTML, written as templ components and compiled to Go
+  (`templ generate`; the generated files are committed, so `go build` needs
+  no extra tool).
+- htmx sends the button actions and swaps page fragments. Live OCPP frames
+  and EVSE states arrive over server-sent events (htmx SSE extension).
+- Alpine.js handles small client-side state only, such as open panels and
+  filters. Business logic stays on the server.
+- htmx and Alpine.js are pinned and embedded in the binary with `go:embed`,
+  so the page works offline and loads nothing from a CDN. There is no
+  JavaScript build step.
 - It is a control panel for local use, not a product. It has no login and
   binds to `127.0.0.1` unless the user sets another address.
 
@@ -48,7 +57,7 @@ Distribution:
 
 - The station API must cover everything the surfaces need. A surface never
   talks to EVerest or Docker directly.
-- The TUI and the web page add dependencies (Charm libraries) only to the
+- The TUI and the web page add dependencies (Charm libraries, templ) only to the
   binary, not to the station API package.
 - A long-running process (`vevse serve` or `vevse tui`) owns the stations.
   Single CLI commands are clients: they talk to it over the gRPC API, so
