@@ -28,15 +28,6 @@ ocpp_logs() {
 		sh -c 'cat /tmp/everest_ocpp_logs/*.log 2>/dev/null' || true
 }
 
-wait_for() { # pattern timeout-seconds
-	local i
-	for ((i = 0; i < $2; i += 5)); do
-		if ocpp_logs | grep -q -E "$1"; then return 0; fi
-		sleep 5
-	done
-	return 1
-}
-
 cat >"$SUMMARY" <<HDR
 ## OCPP $VERSION
 
@@ -48,11 +39,44 @@ EVerest image: everest-demo \`$EVEREST_IMAGE_TAG\`. CSMS: CitrineOS from
 | --- | --- | --- |
 HDR
 
+HERE="$(cd "$(dirname "$0")" && pwd)"
+CSMS_COMPOSE=(docker compose -f "$SERVER/docker-compose.yml" -f "$HERE/citrineos.override.yml")
+case "$VERSION" in
+1.6) PROTOCOL=ocpp1.6 ;;
+2.0.1) PROTOCOL=ocpp2.0.1 ;;
+2.1) PROTOCOL=ocpp2.1 ;;
+*) echo "unknown version $VERSION" >&2; exit 2 ;;
+esac
+
+# sql runs a query in the CitrineOS database. CitrineOS stores every OCPP
+# message in the table "OCPPMessages", so the checks read the CSMS side.
+# The EVerest OCPP logs are kept as evidence only: the everest-demo image
+# ships old log files, so they cannot prove what happened in this run.
+sql() {
+	"${CSMS_COMPOSE[@]}" exec -T ocpp-db \
+		psql -U citrine -d citrine -t -A -c "$1" 2>/dev/null | tr -d '[:space:]'
+}
+
+# count_req ACTION [EXTRA-SQL]: requests from the station with this protocol.
+count_req() {
+	sql "SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='$1' ${2:-}"
+}
+
+wait_sql() { # query timeout-seconds: wait until the query returns > 0
+	local i n
+	for ((i = 0; i < $2; i += 5)); do
+		n="$(sql "$1")"
+		if [ "${n:-0}" -gt 0 ] 2>/dev/null; then return 0; fi
+		sleep 5
+	done
+	return 1
+}
+
 # 1. CitrineOS
-if (cd "$SERVER" && docker compose up -d --build --wait --wait-timeout 900); then
+if "${CSMS_COMPOSE[@]}" up -d --build --wait --wait-timeout 900; then
 	step "Start CitrineOS" pass "docker compose healthy"
 else
-	step "Start CitrineOS" FAIL "see citrine.log"
+	step "Start CitrineOS" FAIL "see citrineos.log"
 fi
 
 # 2. EVerest
@@ -63,11 +87,15 @@ else
 	step "Start EVerest" FAIL "see manager.log"
 fi
 
-# 3. BootNotification
-if wait_for 'BootNotification' 300 && wait_for 'Accepted' 60; then
-	step "BootNotification" pass "seen with Accepted in the OCPP log"
+# 3. BootNotification, accepted by the CSMS, with the expected protocol
+BOOT_ACCEPTED="SELECT count(*) FROM \"OCPPMessages\" q JOIN \"OCPPMessages\" r
+  ON r.\"correlationId\" = q.\"correlationId\" AND r.origin = 'csms'
+  WHERE q.origin = 'cs' AND q.action = 'BootNotification' AND q.protocol = '$PROTOCOL'
+  AND r.message::text LIKE '%Accepted%'"
+if wait_sql "$BOOT_ACCEPTED" 300; then
+	step "BootNotification" pass "Accepted by CitrineOS, protocol $PROTOCOL"
 else
-	step "BootNotification" FAIL "not seen within 360 s"
+	step "BootNotification" FAIL "no accepted $PROTOCOL BootNotification in CitrineOS within 300 s"
 fi
 
 # 4. Physical session: plug in, present a token, charge, unplug.
@@ -85,18 +113,27 @@ mqtt 'everest_api/dummy_token_provider/cmd/provide' \
 	step "Present token" sent "$TOKEN" ||
 	step "Present token" FAIL "mosquitto_pub failed"
 
-if wait_for 'StartTransaction|TransactionEvent' 120; then
-	step "Transaction start" pass "StartTransaction or TransactionEvent seen"
+if [ "$VERSION" = "1.6" ]; then
+	START_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='StartTransaction'"
+	END_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='StopTransaction'"
+	METER_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='MeterValues'"
 else
-	step "Transaction start" FAIL "not seen within 120 s"
+	START_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='TransactionEvent' AND message::text LIKE '%Started%'"
+	END_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='TransactionEvent' AND message::text LIKE '%Ended%'"
+	METER_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND message::text LIKE '%sampledValue%'"
 fi
-if wait_for 'StopTransaction|"eventType":"Ended"|Ended' 120; then
-	step "Transaction end" pass "after unplug"
+if wait_sql "$START_Q" 120; then
+	step "Transaction start" pass "received by CitrineOS"
 else
-	step "Transaction end" FAIL "not seen within 120 s"
+	step "Transaction start" FAIL "not received by CitrineOS within 120 s"
 fi
-if wait_for 'MeterValues|SampledValue|sampledValue' 5; then
-	step "Meter values" pass "seen"
+if wait_sql "$END_Q" 120; then
+	step "Transaction end" pass "received by CitrineOS after unplug"
+else
+	step "Transaction end" FAIL "not received by CitrineOS within 120 s"
+fi
+if wait_sql "$METER_Q" 5; then
+	step "Meter values" pass "received by CitrineOS"
 else
 	step "Meter values" "not seen" ""
 fi
@@ -105,13 +142,17 @@ fi
 ocpp_logs >"$OUT/ocpp.log"
 docker compose -p everest -f "$SERVER/everest/docker-compose.yml" cp manager:/tmp/everest_ocpp_logs "$OUT/everest_ocpp_logs" >/dev/null 2>&1 || true
 docker compose -p everest -f "$SERVER/everest/docker-compose.yml" logs --no-color manager >"$OUT/manager.log" 2>&1
-(cd "$SERVER" && docker compose logs --no-color citrine >"$OUT/citrine.log" 2>&1)
+"${CSMS_COMPOSE[@]}" logs --no-color >"$OUT/citrineos.log" 2>&1
+"${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine -c \
+	"SELECT id, timestamp, origin, protocol, action, \"correlationId\", message::text FROM \"OCPPMessages\" ORDER BY id" \
+	>"$OUT/ocpp-messages.txt" 2>&1 || true
 {
 	echo
-	echo "OCPP actions seen (count):"
+	echo "OCPP messages stored by CitrineOS (origin, protocol, action, count):"
 	echo
 	echo '```text'
-	grep -o -E '"(BootNotification|StatusNotification|Heartbeat|Authorize|StartTransaction|StopTransaction|TransactionEvent|MeterValues|NotifyReport|SecurityEventNotification|SetVariables|GetVariables|TriggerMessage)"' "$OUT/ocpp.log" | sort | uniq -c || true
+	"${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine -t -A -F ' ' -c \
+		"SELECT origin, protocol, coalesce(action,'-'), count(*) FROM \"OCPPMessages\" GROUP BY 1,2,3 ORDER BY 1,3" 2>&1 || true
 	echo '```'
 } >>"$SUMMARY"
 
