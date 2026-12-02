@@ -22,8 +22,9 @@ Done when: the pull request is merged.
 - Drive one charging session by hand over MQTT: plug in, present a token,
   charge, unplug.
 - Confirm or correct every row in docs/upstream.md.
-- Build our own EVerest image from the `2026.10.0` tag and pin it in
-  `EVEREST_VERSION` ([ADR 0004](adr/0004-everest-image.md)).
+- Build our own EVerest image from the `2026.10.0` tag, for `linux/amd64`
+  and `linux/arm64`, and pin it in `EVEREST_VERSION`
+  ([ADR 0004](adr/0004-everest-image.md)).
 
 Done when: the station boots and completes one session with OCPP 1.6, 2.0.1
 and 2.1, from our own image, and the steps are written in `docs/spike.md`.
