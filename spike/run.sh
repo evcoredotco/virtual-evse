@@ -82,7 +82,9 @@ docker compose -p everest -f "$SERVER/everest/docker-compose.yml" down -v >/dev/
 "${CSMS_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
 rm -rf "$SERVER/data"
 
-# 1. CitrineOS
+# 1. CitrineOS. The build reads the lockfile under a name that CitrineOS's
+# .dockerignore does not exclude (see citrineos.override.yml).
+cp "$SERVER/../package-lock.json" "$SERVER/../spike.package-lock.json"
 if "${CSMS_COMPOSE[@]}" up -d --build --wait --wait-timeout 900; then
 	step "Start CitrineOS" pass "docker compose healthy"
 else

@@ -20,3 +20,26 @@ services:
   minio-init:
     image: alpine:3.22
     entrypoint: ["/bin/true"]
+
+  # CitrineOS's .dockerignore excludes package-lock.json, so the upstream
+  # deploy.Dockerfile resolves fresh dependency versions. With CitrineOS
+  # 1.8.4 this installs two ajv versions and the TypeScript build fails
+  # (TS2345 in base/src/interfaces/modules/OCPPValidator.ts, seen
+  # 2026-12-02). run.sh copies the lockfile to spike.package-lock.json,
+  # which the .dockerignore does not exclude, and this build installs from
+  # it, as the CitrineOS-Server CI does.
+  citrine:
+    build:
+      dockerfile: !reset null
+      dockerfile_inline: |
+        FROM node:24.4.1 AS build
+        WORKDIR /usr/local/apps/citrineos
+        COPY . .
+        RUN cp spike.package-lock.json package-lock.json \
+          && npm install --no-audit --no-fund \
+          && npm run build
+        FROM node:24.4.1-slim
+        COPY --from=build /usr/local/apps/citrineos /usr/local/apps/citrineos
+        WORKDIR /usr/local/apps/citrineos
+        RUN chmod +x /usr/local/apps/citrineos/entrypoint.sh
+        ENTRYPOINT ["/usr/local/apps/citrineos/entrypoint.sh"]
