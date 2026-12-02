@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Override for CitrineOS-Server's Server/everest/docker-compose.yml in the
+# spike. The manager starts through spike/everest-start.sh, which offers
+# only the OCPP 2.x version under test. SPIKE_DIR is set by spike/run.sh.
+services:
+  manager:
+    entrypoint: ["/bin/sh", "/spike/everest-start.sh"]
+    volumes:
+      - ${SPIKE_DIR:?set by spike/run.sh}/everest-start.sh:/spike/everest-start.sh:ro
