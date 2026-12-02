@@ -186,6 +186,10 @@ grep -A1 'spike:' "$OUT/manager.log" || true
 "${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine -c \
 	"SELECT id, timestamp, origin, protocol, action, \"correlationId\", message::text FROM \"OCPPMessages\" ORDER BY id" \
 	>"$OUT/ocpp-messages.txt" 2>&1 || true
+# Also print them in the job log, which is readable without the artifact.
+echo "::group::OCPP messages stored by CitrineOS"
+cat "$OUT/ocpp-messages.txt"
+echo "::endgroup::"
 {
 	echo
 	echo "OCPP messages stored by CitrineOS (origin, protocol, action, count):"
