@@ -7,6 +7,10 @@
 # Usage: spike/run.sh <ocpp-version> <citrineos-server-dir> <out-dir>
 #   ocpp-version: 1.6, 2.0.1 or 2.1
 #
+# Each run first stops earlier containers and deletes CitrineOS data under
+# <citrineos-server-dir>/citrineos-core/Server/data. Stop with:
+#   spike/down.sh <citrineos-server-dir>
+#
 # The script uses the EVerest setup that ships with CitrineOS
 # (citrineos-core/Server/everest), which runs the everest-demo image.
 # It reports each step; it does not hide a failed step.
@@ -71,6 +75,12 @@ wait_sql() { # query timeout-seconds: wait until the query returns > 0
 	done
 	return 1
 }
+
+# 0. Start from a clean state, so earlier runs do not count. CitrineOS keeps
+# its database in bind mounts under Server/data.
+docker compose -p everest -f "$SERVER/everest/docker-compose.yml" down -v >/dev/null 2>&1 || true
+"${CSMS_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
+rm -rf "$SERVER/data"
 
 # 1. CitrineOS
 if "${CSMS_COMPOSE[@]}" up -d --build --wait --wait-timeout 900; then
