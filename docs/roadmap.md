@@ -72,8 +72,9 @@ one frame and sees the station retry.
 
 - `vevse tui` with Bubble Tea, Bubbles and Lip Gloss: stations, EVSE states,
   live OCPP frames, keys for physical events.
-- `vevse serve --http`: a very basic server-side HTML page with the same view
-  and buttons.
+- `vevse serve --http`: a very basic page with the same view and buttons,
+  built with templ, htmx (with server-sent events for live frames) and
+  Alpine.js, all embedded in the binary.
 - GitHub Action in `action/` that starts a station from the image and runs a
   command file.
 - Release with goreleaser: binaries for Linux and macOS, the image, the
