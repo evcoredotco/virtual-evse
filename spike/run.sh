@@ -110,7 +110,20 @@ else
 	step "BootNotification" FAIL "no accepted $PROTOCOL BootNotification in CitrineOS within 300 s"
 fi
 
-# 4. Physical session: plug in, present a token, charge, unplug.
+# 4. Register the token in CitrineOS, so that Authorize returns Accepted.
+# CitrineOS answers Invalid for an idTag it does not know (EVDriver module,
+# Authorize handler). The row uses the default tenant (DEFAULT_TENANT_ID 1).
+ADD_TOKEN="INSERT INTO \"Authorizations\" (\"idToken\", \"idTokenType\", status, \"tenantId\", \"createdAt\", \"updatedAt\")
+  VALUES ('$TOKEN', 'ISO14443', 'Accepted', 1, now(), now()) ON CONFLICT DO NOTHING"
+if "${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine -v ON_ERROR_STOP=1 -c "$ADD_TOKEN" >"$OUT/add-token.txt" 2>&1 &&
+	[ "$(sql "SELECT count(*) FROM \"Authorizations\" WHERE \"idToken\"='$TOKEN' AND status='Accepted'")" -gt 0 ] 2>/dev/null; then
+	step "Add token to CitrineOS" pass "$TOKEN, Accepted"
+else
+	step "Add token to CitrineOS" FAIL "see add-token.txt"
+fi
+cat "$OUT/add-token.txt"
+
+# 5. Physical session: plug in, present a token, charge, unplug.
 mqtt() {
 	docker compose -p everest -f "$SERVER/everest/docker-compose.yml" exec -T mqtt-server \
 		mosquitto_pub -t "$1" -m "$2"
@@ -134,6 +147,15 @@ else
 	END_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='TransactionEvent' AND message::text LIKE '%Ended%'"
 	METER_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND message::text LIKE '%sampledValue%'"
 fi
+AUTH_ACCEPTED="SELECT count(*) FROM \"OCPPMessages\" q JOIN \"OCPPMessages\" r
+  ON r.\"correlationId\" = q.\"correlationId\" AND r.origin = 'csms'
+  WHERE q.origin = 'cs' AND q.action = 'Authorize' AND q.protocol = '$PROTOCOL'
+  AND r.message::text LIKE '%Accepted%'"
+if wait_sql "$AUTH_ACCEPTED" 60; then
+	step "Authorize" pass "Accepted by CitrineOS"
+else
+	step "Authorize" FAIL "no accepted Authorize within 60 s"
+fi
 if wait_sql "$START_Q" 120; then
 	step "Transaction start" pass "received by CitrineOS"
 else
@@ -150,9 +172,13 @@ else
 	step "Meter values" "not seen" ""
 fi
 
-# 5. Evidence
+# 6. Evidence. The upload-artifact action refuses file names with a colon,
+# and the EVerest OCPP log files are named by time stamp, so rename them.
 ocpp_logs >"$OUT/ocpp.log"
 docker compose -p everest -f "$SERVER/everest/docker-compose.yml" cp manager:/tmp/everest_ocpp_logs "$OUT/everest_ocpp_logs" >/dev/null 2>&1 || true
+for f in "$OUT"/everest_ocpp_logs/*:*; do
+	[ -e "$f" ] && mv "$f" "${f//:/-}"
+done
 docker compose -p everest -f "$SERVER/everest/docker-compose.yml" logs --no-color manager >"$OUT/manager.log" 2>&1
 "${CSMS_COMPOSE[@]}" logs --no-color >"$OUT/citrineos.log" 2>&1
 "${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine -c \
