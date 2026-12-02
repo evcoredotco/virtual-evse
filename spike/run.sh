@@ -28,7 +28,7 @@ SUMMARY="$OUT/summary.md"
 step() { echo "| $1 | $2 | $3 |" >>"$SUMMARY"; echo "== $1: $2 ($3)"; }
 
 ocpp_logs() {
-	docker compose -p everest -f "$SERVER/everest/docker-compose.yml" exec -T manager \
+	"${EVEREST_COMPOSE[@]}" exec -T manager \
 		sh -c 'cat /tmp/everest_ocpp_logs/*.log 2>/dev/null' || true
 }
 
@@ -44,6 +44,8 @@ EVerest image: everest-demo \`$EVEREST_IMAGE_TAG\`. CSMS: CitrineOS from
 HDR
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+export SPIKE_DIR="$HERE" EVEREST_IMAGE_TAG
+EVEREST_COMPOSE=(docker compose -p everest -f "$SERVER/everest/docker-compose.yml" -f "$HERE/everest.override.yml")
 CSMS_COMPOSE=(docker compose -f "$SERVER/docker-compose.yml" -f "$HERE/citrineos.override.yml")
 case "$VERSION" in
 1.6) PROTOCOL=ocpp1.6 ;;
@@ -78,7 +80,7 @@ wait_sql() { # query timeout-seconds: wait until the query returns > 0
 
 # 0. Start from a clean state, so earlier runs do not count. CitrineOS keeps
 # its database in bind mounts under Server/data.
-docker compose -p everest -f "$SERVER/everest/docker-compose.yml" down -v >/dev/null 2>&1 || true
+"${EVEREST_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
 "${CSMS_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
 rm -rf "$SERVER/data"
 
@@ -92,8 +94,7 @@ else
 fi
 
 # 2. EVerest
-if (cd "$SERVER/everest" && OCPP_VERSION="$VERSION" EVEREST_IMAGE_TAG="$EVEREST_IMAGE_TAG" \
-	docker compose -p everest up -d --build); then
+if OCPP_VERSION="$VERSION" "${EVEREST_COMPOSE[@]}" up -d --build; then
 	step "Start EVerest" pass "manager, mqtt-server, nodered"
 else
 	step "Start EVerest" FAIL "see manager.log"
@@ -125,7 +126,7 @@ cat "$OUT/add-token.txt"
 
 # 5. Physical session: plug in, present a token, charge, unplug.
 mqtt() {
-	docker compose -p everest -f "$SERVER/everest/docker-compose.yml" exec -T mqtt-server \
+	"${EVEREST_COMPOSE[@]}" exec -T mqtt-server \
 		mosquitto_pub -t "$1" -m "$2"
 }
 mqtt 'everest_external/nodered/1/carsim/cmd/execute_charging_session' \
@@ -175,11 +176,12 @@ fi
 # 6. Evidence. The upload-artifact action refuses file names with a colon,
 # and the EVerest OCPP log files are named by time stamp, so rename them.
 ocpp_logs >"$OUT/ocpp.log"
-docker compose -p everest -f "$SERVER/everest/docker-compose.yml" cp manager:/tmp/everest_ocpp_logs "$OUT/everest_ocpp_logs" >/dev/null 2>&1 || true
+"${EVEREST_COMPOSE[@]}" cp manager:/tmp/everest_ocpp_logs "$OUT/everest_ocpp_logs" >/dev/null 2>&1 || true
 for f in "$OUT"/everest_ocpp_logs/*:*; do
 	[ -e "$f" ] && mv "$f" "${f//:/-}"
 done
-docker compose -p everest -f "$SERVER/everest/docker-compose.yml" logs --no-color manager >"$OUT/manager.log" 2>&1
+"${EVEREST_COMPOSE[@]}" logs --no-color manager >"$OUT/manager.log" 2>&1
+grep -A1 'spike:' "$OUT/manager.log" || true
 "${CSMS_COMPOSE[@]}" logs --no-color >"$OUT/citrineos.log" 2>&1
 "${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine -c \
 	"SELECT id, timestamp, origin, protocol, action, \"correlationId\", message::text FROM \"OCPPMessages\" ORDER BY id" \
