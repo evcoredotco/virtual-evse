@@ -13,17 +13,20 @@ Done when: the pull request is merged.
 
 ## Phase 1: Spike on upstream EVerest
 
-- Run the everest-demo image and `config-sil-ocpp-multi.yaml` with
-  `Mode: Only1.6` and `Mode: Only2` against a local CSMS: CitrineOS from
-  Octane's `test/reference`, or SteVe.
+- Run the everest-demo image and `config-sil-ocpp-multi.yaml` against
+  CitrineOS (the version pinned in Octane's `test/reference`) with OCPP 1.6
+  (`Mode: Only1.6`), 2.0.1 and 2.1 (`Mode: Only2`, with
+  `InternalCtrlr.SupportedOcppVersions` set to one version).
+- Check whether that CitrineOS release accepts OCPP 2.1. If not, record it
+  and use another 2.1 CSMS for that version.
 - Drive one charging session by hand over MQTT: plug in, present a token,
   charge, unplug.
 - Confirm or correct every row in docs/upstream.md.
 - Build our own EVerest image from the `2026.10.0` tag and pin it in
   `EVEREST_VERSION` ([ADR 0004](adr/0004-everest-image.md)).
 
-Done when: the station boots and completes one session with OCPP 1.6 and with
-2.0.1, from our own image, and the steps are written in `docs/spike.md`.
+Done when: the station boots and completes one session with OCPP 1.6, 2.0.1
+and 2.1, from our own image, and the steps are written in `docs/spike.md`.
 
 ## Phase 2: Go module skeleton
 
@@ -34,7 +37,7 @@ Done when: the station boots and completes one session with OCPP 1.6 and with
   `runtime` (Docker), `mqtt`.
 
 Done when: `make test` and `make lint` pass, and `render` produces configs
-that start EVerest for one AC EVSE with 1.6 and 2.0.1.
+that start EVerest for one AC EVSE with 1.6, 2.0.1 and 2.1.
 
 ## Phase 3: Station API, first version
 
@@ -42,10 +45,12 @@ that start EVerest for one AC EVSE with 1.6 and 2.0.1.
   `SetDemand`, `Pause`, `Resume`, `Events`.
 - `carsim` package: the only place that knows car command strings
   ([ADR 0006](adr/0006-hardware-simulation.md)).
+- `vevse` service that serves the station API over gRPC, with the `.proto`
+  file as the contract ([ADR 0008](adr/0008-octane-integration.md)).
 - `vevse` CLI for manual runs.
 
 Done when: a Go integration test runs plug in, token, charge, unplug against a
-reference CSMS for 1.6 and 2.0.1.
+reference CSMS for 1.6, 2.0.1 and 2.1, through the gRPC API.
 
 ## Phase 4: OCPP recorder
 
@@ -61,6 +66,9 @@ one frame and sees the station retry.
 
 - Octane ADR for the behaviour tier and the station backend switch
   (`Station-Mode: virtual-evse`).
+- Apache-2.0 gRPC client in Octane, generated from the virtual-evse `.proto`
+  file. Octane never imports virtual-evse packages
+  ([ADR 0001](adr/0001-licence.md)).
 - Behaviour keywords (plug in, present a token, unplug, fault) and observation
   keywords (`station "CP01" sends StartTransaction within 30 seconds`).
 - Separate tier in the report ([ADR 0009](adr/0009-behaviour-tier-reporting.md)).
@@ -98,6 +106,7 @@ Done when: the station API works the same on both hardware layers.
 
 ## Phase 9: More of the protocol
 
-- OCPP 2.1 ([ADR 0011](adr/0011-ocpp-version-order.md)).
+- Behaviour stories for OCPP 2.0.1 and 2.1, when Octane has keywords for
+  them ([ADR 0011](adr/0011-ocpp-version-order.md)).
 - DC charging, ISO 15118 and Plug and Charge.
 - Behaviour stories for evcore-ocpp as soon as it accepts connections.

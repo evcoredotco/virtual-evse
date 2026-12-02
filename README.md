@@ -27,7 +27,7 @@ retries, reconnects or reacts to faults. virtual-evse closes that gap:
   Octane story (.story)            behaviour tier
         |
         v
-  Octane runner --- station API ---> virtual-evse ---> EVerest (container)
+  Octane runner --- gRPC API -----> virtual-evse ---> EVerest (container)
         ^                                 |                   |
         |                          OCPP recorder <------------+  OCPP-J
         +--------- recorded frames -------+                   |
@@ -65,4 +65,6 @@ retries, reconnects or reacts to faults. virtual-evse closes that gap:
 
 ## Licence
 
-[Apache License 2.0](LICENSE), the same licence as EVerest and Octane.
+[GNU Affero General Public License v3.0 only](LICENSE)
+(`AGPL-3.0-only`). See [ADR 0001](docs/adr/0001-licence.md) for what this
+means for Octane and EVerest.

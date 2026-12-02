@@ -8,7 +8,9 @@ the rules of the project. The commands section will grow with the code
 
 `virtual-evse` is a virtual charging station for testing OCPP central systems.
 It runs the upstream EVerest stack with simulated hardware and offers a Go
-station API. Octane imports that API and holds the test cases.
+station API, served over gRPC. Octane calls that API and holds the test
+cases. The licence is AGPL-3.0-only: never copy virtual-evse code into an
+Apache-2.0 project such as Octane.
 
 Read first:
 

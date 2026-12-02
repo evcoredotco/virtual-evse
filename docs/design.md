@@ -80,8 +80,11 @@ Upstream ships SIL configurations in `config/`, for example
    records every frame with a time stamp and the direction. It can also delay
    or drop frames. It sits outside EVerest, so it works the same for every
    OCPP version ([ADR 0007](adr/0007-ocpp-recorder.md)).
-6. **Station API.** The Go package that Octane imports. A CLI (`vevse`) wraps
-   the same package for manual use.
+6. **Station API.** A Go package, served over gRPC by the `vevse` service.
+   Octane calls it through its own client, because the AGPL licence keeps
+   Octane from importing our packages
+   ([ADR 0001](adr/0001-licence.md)). The `vevse` CLI uses the same API for
+   manual runs.
 
 ## Station API (first draft)
 
