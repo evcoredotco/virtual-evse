@@ -103,10 +103,12 @@ else
 fi
 
 # 3. BootNotification, accepted by the CSMS, with the expected protocol
-BOOT_ACCEPTED="SELECT count(*) FROM \"OCPPMessages\" q JOIN \"OCPPMessages\" r
-  ON r.\"correlationId\" = q.\"correlationId\" AND r.origin = 'csms'
-  WHERE q.origin = 'cs' AND q.action = 'BootNotification' AND q.protocol = '$PROTOCOL'
-  AND r.message::text LIKE '%Accepted%'"
+# Read the CitrineOS response only: CitrineOS 1.8.4 sometimes does not store
+# the first request of a new connection (seen 2026-12-02 with 2.1), but it
+# stores its response.
+BOOT_ACCEPTED="SELECT count(*) FROM \"OCPPMessages\"
+  WHERE origin = 'csms' AND action = 'BootNotification' AND protocol = '$PROTOCOL'
+  AND message->>0 = '3' AND message->2->>'status' = 'Accepted'"
 if wait_sql "$BOOT_ACCEPTED" 300; then
 	step "BootNotification" pass "Accepted by CitrineOS, protocol $PROTOCOL"
 else
