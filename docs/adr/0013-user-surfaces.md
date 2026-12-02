@@ -1,0 +1,68 @@
+# ADR 0013: One binary, four ways to use it
+
+- **Status:** Accepted
+- **Date:** 2026-12-02
+
+## Context
+
+People and machines use virtual-evse in different ways: in a script, in a
+terminal, in CI and in a browser. The project owner asked for a CLI first,
+then a TUI, Docker, a GitHub Action and a very basic web page.
+
+## Decision
+
+Ship one Go binary, `vevse`. All surfaces call the same station API, so a
+feature added once works everywhere.
+
+| Surface | Command | Libraries | Use |
+| --- | --- | --- | --- |
+| CLI (first and most important) | `vevse <noun> <verb>`, for example `vevse evse plug-in --evse 1` | [cobra](https://github.com/spf13/cobra), the same as Octane | Scripts, CI, one command at a time |
+| TUI | `vevse tui` | [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles), [Lip Gloss](https://github.com/charmbracelet/lipgloss) | Interactive use in a terminal |
+| Web page | `vevse serve --http :8080` | Go standard library only (`net/http`, `html/template`) | A very basic page: station state, buttons for physical events, recent OCPP frames |
+| gRPC API | `vevse serve --grpc :50051` | gRPC | Octane and other programs ([ADR 0008](0008-octane-integration.md)) |
+
+Rules for the CLI:
+
+- Every action the TUI and the web page offer is also a CLI command.
+- Output is plain text by default and JSON with `--output json`.
+- Exit codes are stable and documented, so scripts can rely on them.
+- `vevse run <file>` runs a list of commands from a file, one per line, for
+  simple scripted sessions without Octane.
+
+Rules for the web page:
+
+- Server-side HTML. No JavaScript framework and no build step.
+- It is a control panel for local use, not a product. It has no login and
+  binds to `127.0.0.1` unless the user sets another address.
+
+Distribution:
+
+- Binaries for Linux and macOS (amd64, arm64), built by goreleaser, as in
+  Octane.
+- The container image ([ADR 0004](0004-everest-image.md)).
+- A GitHub Action in `action/`, which runs the image as a job service or step
+  and exposes inputs such as `csms-url`, `ocpp-version`, `profile` and
+  `script`.
+
+## Consequences
+
+- The station API must cover everything the surfaces need. A surface never
+  talks to EVerest or Docker directly.
+- The TUI and the web page add dependencies (Charm libraries) only to the
+  binary, not to the station API package.
+- A long-running process (`vevse serve` or `vevse tui`) owns the stations.
+  Single CLI commands are clients: they talk to it over the gRPC API, so
+  `vevse evse plug-in` works from a second terminal while the TUI runs.
+- The CLI client finds the server with `--server` or `VEVSE_SERVER` (default
+  `127.0.0.1:50051`). It does not matter where each side runs:
+  - native CLI to a native server,
+  - native CLI to a server in a container:
+    `docker run -p 50051:50051 ... vevse serve`, then
+    `vevse --server 127.0.0.1:50051 evse plug-in --evse 1`,
+  - CLI inside the container: `docker exec <container> vevse evse plug-in`,
+  - CLI on another machine, with `--server host:port`.
+- The client reads local files (profiles, scripts) and sends their content,
+  not their path, so they work when the server runs in a container or on
+  another machine.
+- The client and the server check that they speak the same API version and
+  report a clear error if not.

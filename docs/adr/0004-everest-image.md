@@ -1,4 +1,4 @@
-# ADR 0004: Build our own EVerest image from a release tag
+# ADR 0004: Our own container image, built from an EVerest release tag
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
@@ -11,17 +11,30 @@ The everest-demo project publishes images
 latest everest-core release is `2026.10.0`. The demo image also applies
 build-time and run-time patches on top of everest-core.
 
+virtual-evse must also run as a container and in a GitHub Action
+([ADR 0013](0013-user-surfaces.md)).
+
 ## Decision
 
-Build our own image from an everest-core release tag, with the upstream build
-kit and no patches. Publish it as `ghcr.io/evcoredotco/virtual-evse/everest`
-with the EVerest version as its tag. Use the everest-demo image only in the
-first spike (roadmap phase 1).
+Build one image, `ghcr.io/evcoredotco/virtual-evse`, that holds:
+
+- EVerest, built from an everest-core release tag with the upstream build kit
+  and no patches,
+- an MQTT broker (Mosquitto),
+- the `vevse` binary.
+
+The image tag names both versions, for example `0.1.0-everest-2026.10.0`.
+Inside the image, `vevse` runs EVerest as local processes
+([ADR 0005](0005-runtime.md)). Use the everest-demo image only in the first
+spike (roadmap phase 1).
 
 ## Consequences
 
+- One `docker run` gives a full station, with the CLI, TUI, web page and gRPC
+  API.
+- The same image serves the GitHub Action and the Docker runtime of a native
+  `vevse`.
 - We control which EVerest version we test, and we can follow releases on the
   day they appear.
-- We own a C++ build in CI. It is slow, so we build only when the pin changes
-  and cache the image.
-- The image contains only what EVerest ships: no Node-RED, no demo patches.
+- We own a C++ build in CI. It is slow, so we build the EVerest layer only
+  when the pin changes and cache it.

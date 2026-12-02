@@ -35,6 +35,6 @@ the combined Octane binary would fall under the AGPL.
   Octane can generate its client from it. This is the only file in the
   repository with that licence, and it carries its own SPDX header.
 - Changes in Octane (backend switch, client, keywords, stories) are Octane
-  pull requests, planned in docs/roadmap.md, phase 5.
+  pull requests, planned in docs/roadmap.md, phase 6.
 - Octane's cache key for a behaviour-tier story must include the EVerest
   version and the image digest.

@@ -29,7 +29,7 @@ around the hardware:
 - EVSE state through `evse_manager_consumer_API`.
 
 Move to option 2 only when a scenario needs control that the upstream
-simulators do not give (roadmap phase 8).
+simulators do not give (roadmap phase 9).
 
 ## Consequences
 
