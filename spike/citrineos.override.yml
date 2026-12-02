@@ -2,10 +2,21 @@
 #
 # Override for CitrineOS-Server's docker-compose.yml in the spike.
 #
-# The image minio/mc is no longer on Docker Hub ("pull access denied",
-# seen 2026-12-02). The minio-init service only sets an mc alias, which
-# the OCPP tests do not need, so it is replaced by a no-op.
+# The images minio/minio and minio/mc are no longer on Docker Hub ("pull
+# access denied", seen 2026-12-02). CitrineOS runs here with local file
+# access (BOOTSTRAP_CITRINEOS_FILE_ACCESS_TYPE=local), and minio-init only
+# sets an mc alias, so the OCPP tests need neither. Both are replaced by
+# no-op containers that keep the dependency chain of the citrine service.
 services:
+  minio:
+    image: alpine:3.22
+    entrypoint: ["sleep", "infinity"]
+    command: []
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 2s
+      retries: 3
+      start_period: 0s
   minio-init:
     image: alpine:3.22
     entrypoint: ["/bin/true"]
