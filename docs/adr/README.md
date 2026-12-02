@@ -1,0 +1,20 @@
+# Architecture decision records
+
+Each record states one decision, why we took it and what follows from it. A
+new decision gets the next number. To change a decision, add a new record and
+mark the old one "Superseded by ADR NNNN".
+
+| ADR | Decision |
+| --- | --- |
+| [0001](0001-licence.md) | Licence: Apache License 2.0 |
+| [0002](0002-upstream-everest-unchanged.md) | Run upstream EVerest unchanged; contract is config files and MQTT |
+| [0003](0003-go.md) | Go for the station API and tools |
+| [0004](0004-everest-image.md) | Build our own EVerest image from a release tag |
+| [0005](0005-runtime-docker.md) | One container group per station on Docker |
+| [0006](0006-hardware-simulation.md) | Upstream hardware simulators first, own hardware layer later |
+| [0007](0007-ocpp-recorder.md) | OCPP recorder as a WebSocket proxy outside EVerest |
+| [0008](0008-octane-integration.md) | Test cases stay in Octane; virtual-evse is a station backend |
+| [0009](0009-behaviour-tier-reporting.md) | Behaviour-tier results are reported apart from wire conformance |
+| [0010](0010-load-testing-out-of-scope.md) | Load testing is out of scope |
+| [0011](0011-ocpp-version-order.md) | OCPP 1.6 and 2.0.1 first, then 2.1 |
+| [0012](0012-following-upstream.md) | Follow EVerest releases with a weekly bump pull request |

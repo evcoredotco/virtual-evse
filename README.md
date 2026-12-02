@@ -1,1 +1,68 @@
-# virtualcharger
+# virtual-evse
+
+A virtual charging station for testing OCPP central systems (CSMS). It runs
+the real [EVerest](https://github.com/EVerest/everest-core) charging stack with
+simulated hardware, so the OCPP traffic comes from production charger code, not
+from a script.
+
+Status: design phase. There is no code yet. This repository holds the design,
+the decisions and the plan.
+
+## Why
+
+A CSMS must work with real chargers. Scripted simulators send the messages that
+the test author wrote. They do not show how a real charger orders its messages,
+retries, reconnects or reacts to faults. virtual-evse closes that gap:
+
+- EVerest runs the charger logic: EVSE state machine, authorization, OCPP
+  (libocpp) for 1.6, 2.0.1 and 2.1.
+- virtual-evse simulates the physical world: the car, the cable, the driver
+  with an RFID card, the power board, the network.
+- A test describes physical events ("the EV plugs in", "the driver presents
+  card X"). EVerest decides which OCPP messages to send.
+
+## Where it fits
+
+```text
+  Octane story (.story)            behaviour tier
+        |
+        v
+  Octane runner --- station API ---> virtual-evse ---> EVerest (container)
+        ^                                 |                   |
+        |                          OCPP recorder <------------+  OCPP-J
+        +--------- recorded frames -------+                   |
+                                                              v
+                                                   CSMS under test
+                                                   (for example evcore-ocpp)
+```
+
+- [Octane](https://github.com/evcoredotco/octane) holds the test cases. Today
+  it plays the station itself and scripts every OCPP frame (the wire tier).
+  virtual-evse becomes its most realistic station backend (the behaviour
+  tier).
+- evcore-ocpp, the CSMS-side OCPP engine, is the main system under test. Any
+  OCPP-J CSMS works.
+
+## Documents
+
+| Document | Content |
+| --- | --- |
+| [docs/design.md](docs/design.md) | Architecture, parts, test flow and limits |
+| [docs/roadmap.md](docs/roadmap.md) | Phases, deliverables and exit criteria |
+| [docs/upstream.md](docs/upstream.md) | How we follow EVerest releases, and the facts we rely on |
+| [docs/adr/](docs/adr/README.md) | Architecture decision records |
+| [AGENTS.md](AGENTS.md) | Rules for people and coding agents who change this repository |
+
+## Principles
+
+1. **Spec first, EVerest second.** The OCPP specification decides what is
+   correct. When the spec is silent, EVerest is the reference. EVerest
+   behaviour is never a conformance claim by itself.
+2. **Do not fork EVerest.** We run upstream releases without patches. Our only
+   contract with EVerest is its configuration files and its MQTT interfaces.
+3. **Realism over control.** When a test needs an exact frame, it belongs to
+   the Octane wire tier, not here.
+
+## Licence
+
+[Apache License 2.0](LICENSE), the same licence as EVerest and Octane.
