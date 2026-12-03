@@ -86,6 +86,11 @@ wait_sql() { # query timeout-seconds: wait until the query returns > 0
 "${CSMS_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
 rm -rf "$SERVER/data"
 
+# CitrineOS-Server keeps fixes to citrineos-core as patches; apply them.
+if [ -x "$CSMS_DIR/scripts.d/apply-patches.sh" ]; then
+	"$CSMS_DIR/scripts.d/apply-patches.sh"
+fi
+
 # 1. CitrineOS. The build reads the lockfile under a name that CitrineOS's
 # .dockerignore does not exclude (see citrineos.override.yml).
 cp "$SERVER/../package-lock.json" "$SERVER/../spike.package-lock.json"
