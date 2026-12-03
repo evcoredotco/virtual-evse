@@ -6,6 +6,10 @@ name: Spike
 
 on:
   workflow_dispatch:
+    inputs:
+      csms-ref:
+        description: CitrineOS-Server branch, tag or commit
+        default: main
   pull_request:
     paths:
       - "spike/**"
@@ -33,6 +37,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: evcoredotco/CitrineOS-Server
+          ref: ${{ inputs.csms-ref || 'main' }}
           path: csms
           submodules: true
           persist-credentials: false
