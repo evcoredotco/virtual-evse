@@ -38,3 +38,19 @@ The ports 1880, 5432, 5672, 8080 to 8083 and 8888 must be free.
 
 The `Spike` workflow runs the same script for 1.6, 2.0.1 and 2.1. Start it
 from the Actions tab with "Run workflow".
+
+## What the spike sets up in CitrineOS
+
+We do not change CitrineOS code. The spike only adds data and build
+settings:
+
+- It builds CitrineOS from its lockfile (`citrineos.override.yml`).
+- It registers station `cp001` with two EVSEs and two connectors
+  (`provision.sql`), as an operator does.
+- It adds the token `AABBCCDD` with status Accepted.
+
+## Known CitrineOS gaps
+
+| Version | Gap | Spike result |
+| --- | --- | --- |
+| 2.1 | CitrineOS 1.8.4 has no Authorize handler for OCPP 2.1. It answers with the CallError "No handler found for action: Authorize". | Authorize, Transaction start and Transaction end are `blocked`, not `FAIL`. |
