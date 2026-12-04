@@ -8,11 +8,13 @@
 #   ocpp-version: 1.6, 2.0.1 or 2.1
 #
 # Each run first stops earlier containers and deletes CitrineOS data under
-# <citrineos-server-dir>/citrineos-core/Server/data. Stop with:
+# <citrineos-server-dir>/citrineos-core/apps/ocpp-server/data. Stop with:
 #   spike/down.sh <citrineos-server-dir>
 #
-# The script uses the EVerest setup that ships with CitrineOS
-# (citrineos-core/Server/everest), which runs the everest-demo image.
+# CitrineOS runs from its published images, pinned by CitrineOS-Server
+# (docker-compose.pin.yml). The script uses the EVerest setup that ships with
+# CitrineOS (citrineos-core/apps/ocpp-server/everest), which runs the
+# everest-demo image. Needs CitrineOS v2.1.0 or later.
 # It reports each step; it does not hide a failed step.
 
 set -uo pipefail
@@ -24,7 +26,13 @@ EVEREST_IMAGE_TAG="${EVEREST_IMAGE_TAG:-2025.6.1-dt-esdp}"
 # A 4-byte ISO 14443 UID as 8 hex digits. OCPP 2.x IdTokenEnumType ISO14443
 # is a 4 or 7 byte UID, and CitrineOS rejects other lengths for 2.x.
 TOKEN="${TOKEN:-AABBCCDD}"
-SERVER="$CSMS_DIR/citrineos-core/Server"
+CORE="$CSMS_DIR/citrineos-core"
+SERVER="$CORE/apps/ocpp-server"
+PIN="$CSMS_DIR/docker-compose.pin.yml"
+if [ ! -f "$CORE/docker-compose.yml" ] || [ ! -f "$PIN" ] || [ ! -d "$SERVER/everest" ]; then
+	echo "$CSMS_DIR is not a CitrineOS-Server checkout with CitrineOS v2.1.0 or later" >&2
+	exit 2
+fi
 SUMMARY="$OUT/summary.md"
 
 step() { echo "| $1 | $2 | $3 |" >>"$SUMMARY"; echo "== $1: $2 ($3)"; }
@@ -39,7 +47,7 @@ cat >"$SUMMARY" <<HDR
 
 EVerest image: everest-demo \`$EVEREST_IMAGE_TAG\`. CSMS: CitrineOS from
 \`$(git -C "$CSMS_DIR" rev-parse --short HEAD)\`, citrineos-core
-\`$(git -C "$CSMS_DIR/citrineos-core" rev-parse --short HEAD)\`.
+\`$(git -C "$CSMS_DIR/citrineos-core" describe --tags --always)\`.
 
 | Step | Result | Detail |
 | --- | --- | --- |
@@ -48,7 +56,7 @@ HDR
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export SPIKE_DIR="$HERE" EVEREST_IMAGE_TAG
 EVEREST_COMPOSE=(docker compose -p everest -f "$SERVER/everest/docker-compose.yml" -f "$HERE/everest.override.yml")
-CSMS_COMPOSE=(docker compose -f "$SERVER/docker-compose.yml" -f "$HERE/citrineos.override.yml")
+CSMS_COMPOSE=(docker compose -f "$CORE/docker-compose.yml" -f "$PIN")
 case "$VERSION" in
 1.6) PROTOCOL=ocpp1.6 ;;
 2.0.1) PROTOCOL=ocpp2.0.1 ;;
@@ -65,11 +73,6 @@ sql() {
 		psql -U citrine -d citrine -t -A -c "$1" 2>/dev/null | tr -d '[:space:]'
 }
 
-# count_req ACTION [EXTRA-SQL]: requests from the station with this protocol.
-count_req() {
-	sql "SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='$1' ${2:-}"
-}
-
 wait_sql() { # query timeout-seconds: wait until the query returns > 0
 	local i n
 	for ((i = 0; i < $2; i += 5)); do
@@ -81,16 +84,16 @@ wait_sql() { # query timeout-seconds: wait until the query returns > 0
 }
 
 # 0. Start from a clean state, so earlier runs do not count. CitrineOS keeps
-# its database in bind mounts under Server/data.
+# its database in bind mounts under apps/ocpp-server/data.
 "${EVEREST_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
 "${CSMS_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
 rm -rf "$SERVER/data"
 
-# 1. CitrineOS. The build reads the lockfile under a name that CitrineOS's
-# .dockerignore does not exclude (see citrineos.override.yml).
-cp "$SERVER/../package-lock.json" "$SERVER/../spike.package-lock.json"
-if "${CSMS_COMPOSE[@]}" up -d --build --wait --wait-timeout 900; then
-	step "Start CitrineOS" pass "docker compose healthy"
+# 1. CitrineOS, from the published images (OCPP server, database, broker,
+# GraphQL engine; no operator UI).
+CSMS_IMAGE="$(grep -m1 -o 'ghcr.io/citrineos/citrineos-server:[^[:space:]]*' "$PIN")"
+if "${CSMS_COMPOSE[@]}" up -d --wait --wait-timeout 600; then
+	step "Start CitrineOS" pass "$CSMS_IMAGE, docker compose healthy"
 else
 	step "Start CitrineOS" FAIL "see citrineos.log"
 fi
@@ -98,7 +101,8 @@ fi
 # Register the station, its EVSEs and connectors in CitrineOS before it
 # connects (see provision.sql).
 if "${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine <"$HERE/provision.sql" >"$OUT/provision.txt" 2>&1 &&
-	[ "$(sql "SELECT count(*) FROM \"Connectors\" WHERE \"stationId\" = 'cp001'")" -ge 2 ] 2>/dev/null; then
+	[ "$(sql "SELECT count(*) FROM \"Connectors\" c JOIN \"ChargingStations\" cs ON cs.id = c.\"stationId\"
+	  WHERE cs.\"ocppConnectionName\" = 'cp001'")" -ge 2 ] 2>/dev/null; then
 	step "Register station in CitrineOS" pass "cp001, 2 EVSEs, 2 connectors"
 else
 	step "Register station in CitrineOS" FAIL "see provision.txt"
@@ -113,12 +117,13 @@ else
 fi
 
 # 3. BootNotification, accepted by the CSMS, with the expected protocol
-# Read the CitrineOS response only: CitrineOS 1.8.4 sometimes does not store
+# Read the CitrineOS response only: CitrineOS 1.8.4 sometimes did not store
 # the first request of a new connection (seen 2026-12-02 with 2.1), but it
-# stores its response.
+# stored its response. "type" is the OCPP-J message type (3 = CallResult)
+# and "payload" the OCPP payload.
 BOOT_ACCEPTED="SELECT count(*) FROM \"OCPPMessages\"
   WHERE origin = 'csms' AND action = 'BootNotification' AND protocol = '$PROTOCOL'
-  AND message->>0 = '3' AND message->2->>'status' = 'Accepted'"
+  AND type = 3 AND payload->>'status' = 'Accepted'"
 if wait_sql "$BOOT_ACCEPTED" 300; then
 	step "BootNotification" pass "Accepted by CitrineOS, protocol $PROTOCOL"
 else
@@ -157,28 +162,28 @@ if [ "$VERSION" = "1.6" ]; then
 	START_Q="SELECT count(*) FROM \"OCPPMessages\" q JOIN \"OCPPMessages\" r
   ON r.\"correlationId\" = q.\"correlationId\" AND r.origin = 'csms'
   WHERE q.origin = 'cs' AND q.protocol = '$PROTOCOL' AND q.action = 'StartTransaction'
-  AND r.message->>0 = '3' AND r.message->2->'idTagInfo'->>'status' = 'Accepted'"
+  AND r.type = 3 AND r.payload->'idTagInfo'->>'status' = 'Accepted'"
 	END_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='StopTransaction'"
 	METER_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='MeterValues'"
 else
 	START_Q="SELECT count(*) FROM \"OCPPMessages\" q JOIN \"OCPPMessages\" r
   ON r.\"correlationId\" = q.\"correlationId\" AND r.origin = 'csms'
   WHERE q.origin = 'cs' AND q.protocol = '$PROTOCOL' AND q.action = 'TransactionEvent'
-  AND q.message->3->>'eventType' = 'Started' AND r.message->>0 = '3'"
-	END_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='TransactionEvent' AND message::text LIKE '%Ended%'"
-	METER_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND message::text LIKE '%sampledValue%'"
+  AND q.type = 2 AND q.payload->>'eventType' = 'Started' AND r.type = 3"
+	END_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND action='TransactionEvent' AND type = 2 AND payload->>'eventType' = 'Ended'"
+	METER_Q="SELECT count(*) FROM \"OCPPMessages\" WHERE origin='cs' AND protocol='$PROTOCOL' AND raw LIKE '%sampledValue%'"
 fi
 AUTH_ACCEPTED="SELECT count(*) FROM \"OCPPMessages\" q JOIN \"OCPPMessages\" r
   ON r.\"correlationId\" = q.\"correlationId\" AND r.origin = 'csms'
   WHERE q.origin = 'cs' AND q.action = 'Authorize' AND q.protocol = '$PROTOCOL'
-  AND r.message::text LIKE '%Accepted%'"
-# Known CSMS gap: CitrineOS 1.8.4 has no Authorize handler for OCPP 2.1 and
-# answers with a CallError. We do not change CitrineOS code, so the spike
-# reports these steps as "blocked" (not FAIL) while that answer is seen.
-# When CitrineOS adds the handler, the steps run as usual.
+  AND r.type = 3 AND r.raw LIKE '%Accepted%'"
+# CitrineOS 1.8.4 had no Authorize handler for OCPP 2.1 and answered with a
+# CallError; v2.1.0 has one. We do not change CitrineOS code, so if a
+# CitrineOS release answers this way, the spike reports these steps as
+# "blocked" (not FAIL).
 AUTH_NO_HANDLER="SELECT count(*) FROM \"OCPPMessages\"
   WHERE origin = 'csms' AND action = 'Authorize' AND protocol = '$PROTOCOL'
-  AND message::text LIKE '%No handler found for action: Authorize%'"
+  AND raw LIKE '%No handler found for action: Authorize%'"
 BLOCKED=""
 if wait_sql "$AUTH_ACCEPTED" 60; then
 	step "Authorize" pass "Accepted by CitrineOS"
@@ -220,7 +225,7 @@ done
 grep -A1 'spike:' "$OUT/manager.log" || true
 "${CSMS_COMPOSE[@]}" logs --no-color >"$OUT/citrineos.log" 2>&1
 "${CSMS_COMPOSE[@]}" exec -T ocpp-db psql -U citrine -d citrine -c \
-	"SELECT id, timestamp, origin, protocol, action, \"correlationId\", message::text FROM \"OCPPMessages\" ORDER BY id" \
+	"SELECT id, timestamp, origin, protocol, action, \"correlationId\", raw FROM \"OCPPMessages\" ORDER BY id" \
 	>"$OUT/ocpp-messages.txt" 2>&1 || true
 # Also print them in the job log, which is readable without the artifact.
 echo "::group::CitrineOS log: BootNotification and errors"
