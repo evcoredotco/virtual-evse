@@ -9,7 +9,9 @@ The everest-demo project publishes images
 (`ghcr.io/everest/everest-demo/manager`, `mqtt-server`, `nodered`). On
 2026-12-02 its compose files use tag `2025.10.0-single-phase`, while the
 latest everest-core release is `2026.10.0`. The demo image also applies
-build-time and run-time patches on top of everest-core.
+build-time and run-time patches on top of everest-core. The demo images are
+multi-arch (`linux/amd64` and `linux/arm64`; checked 2026-12-05). EVerest
+publishes no other runtime image.
 
 virtual-evse must also run as a container and in a GitHub Action
 ([ADR 0013](0013-user-surfaces.md)).

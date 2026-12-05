@@ -3,8 +3,15 @@
 # Override for CitrineOS's apps/ocpp-server/everest/docker-compose.yml in the
 # spike. The manager starts through spike/everest-start.sh, which offers
 # only the OCPP 2.x version under test. SPIKE_DIR is set by spike/run.sh.
+#
+# The everest-demo images are multi-arch (linux/amd64 and linux/arm64), but
+# the CitrineOS file sets "platform: linux/x86_64". The override removes it,
+# so Docker runs the native image, for example on Apple silicon.
 services:
+  mqtt-server:
+    platform: !reset null
   manager:
+    platform: !reset null
     entrypoint: ["/bin/sh", "/spike/everest-start.sh"]
     volumes:
       - ${SPIKE_DIR:?set by spike/run.sh}/everest-start.sh:/spike/everest-start.sh:ro

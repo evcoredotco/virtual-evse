@@ -6,10 +6,12 @@ session. See [docs/roadmap.md](../docs/roadmap.md), phase 1.
 
 ## Run it locally
 
-Needs Docker (Docker Desktop on macOS), git and bash. The EVerest images are
-`linux/amd64` (everest-demo publishes no other). On Apple silicon, turn on
-"Use Rosetta for x86/amd64 emulation" in Docker Desktop. Our own image will
-also be `linux/arm64` ([ADR 0004](../docs/adr/0004-everest-image.md)).
+Needs Docker (Docker Desktop on macOS), git and bash. The spike uses the
+everest-demo images, tag `2025.10.0-patches` (EVerest 2025.10.0 with the
+everest-demo patches). They are `linux/amd64` and `linux/arm64`, so they run
+natively on Apple silicon. Set `EVEREST_IMAGE_TAG` to use another tag. Our
+own image, built from an unpatched EVerest release, will replace them
+([ADR 0004](../docs/adr/0004-everest-image.md)).
 The first run downloads several GB. The spike needs CitrineOS v2.1.0 or
 later; it uses the CitrineOS images that CitrineOS-Server pins.
 

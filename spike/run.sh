@@ -22,7 +22,7 @@ set -uo pipefail
 VERSION="${1:?ocpp version}"
 CSMS_DIR="$(cd "${2:?citrineos-server dir}" && pwd)"
 OUT="$(mkdir -p "${3:?out dir}" && cd "$3" && pwd)"
-EVEREST_IMAGE_TAG="${EVEREST_IMAGE_TAG:-2025.6.1-dt-esdp}"
+EVEREST_IMAGE_TAG="${EVEREST_IMAGE_TAG:-2025.10.0-patches}"
 # A 4-byte ISO 14443 UID as 8 hex digits. OCPP 2.x IdTokenEnumType ISO14443
 # is a 4 or 7 byte UID, and CitrineOS rejects other lengths for 2.x.
 TOKEN="${TOKEN:-AABBCCDD}"

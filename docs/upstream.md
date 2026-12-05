@@ -43,8 +43,15 @@ These will reach us with the next release:
 ## Images
 
 - everest-demo publishes `ghcr.io/everest/everest-demo/manager`,
-  `mqtt-server` and `nodered`. On 2026-12-02 its compose files use tag
-  `2025.10.0-single-phase`, one year behind everest-core, with demo patches.
+  `mqtt-server` and `nodered`. On 2026-12-05 the newest tags are
+  `2025.10.0-patches` and `2025.10.0-single-phase`: EVerest 2025.10.0 with
+  about 14 demo patches, one year behind everest-core (`2026.10.1`). The
+  images are multi-arch (`linux/amd64` and `linux/arm64`). The phase 1 spike
+  uses `2025.10.0-patches`.
+- EVerest publishes no runtime image of everest-core releases. everest-core's
+  `applications/utils/docker/everest-docker-image/build.sh` builds one
+  locally. everest-ci publishes base images for building EVerest
+  (`ghcr.io/everest/everest-ci/build-env-base`, `run-env-base`).
 - We build our own image from the release tag
   ([ADR 0004](adr/0004-everest-image.md)).
 
